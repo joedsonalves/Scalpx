@@ -122,13 +122,26 @@ def stream_ticks(
 
         last: tuple[float, float] | None = None
         count = 0
+        consecutive_misses = 0
         start = time.monotonic()
+        # ~2 minutes worth of misses at the given poll interval before giving up loudly --
+        # a silently-expired session (falls back to the login screen) would otherwise sit
+        # here forever "succeeding" at doing nothing for a multi-day unattended run.
+        max_consecutive_misses = max(10, int(120 / poll_interval_seconds))
         try:
             while max_ticks is None or count < max_ticks:
                 if max_seconds is not None and (time.monotonic() - start) > max_seconds:
                     break
                 reading = _read_symbol_row(page, symbol)
-                if reading is not None and reading != last:
+                if reading is None:
+                    consecutive_misses += 1
+                    if consecutive_misses >= max_consecutive_misses:
+                        raise RuntimeError(
+                            f"{consecutive_misses} leituras seguidas sem preco -- sessao pode "
+                            "ter caido (tela de login?). Rode mt_login_once.py de novo."
+                        )
+                elif reading != last:
+                    consecutive_misses = 0
                     ts = datetime.now(timezone.utc)
                     on_tick(ts, reading[0], reading[1])
                     last = reading
