@@ -17,4 +17,4 @@ def on_tick(ts, bid, ask):
 
 
 if __name__ == "__main__":
-    stream_ticks(on_tick=on_tick, max_ticks=5, poll_interval_seconds=2.0)
+    stream_ticks(on_tick=on_tick, max_ticks=5, poll_interval_seconds=2.0, max_seconds=30)

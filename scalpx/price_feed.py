@@ -102,11 +102,23 @@ def stream_ticks(
 
     with sync_playwright() as p:
         context = p.chromium.launch_persistent_context(
-            user_data_dir=str(profile_dir), headless=True
+            user_data_dir=str(profile_dir),
+            headless=True,
+            viewport={"width": 200, "height": 200},
+            args=["--disable-gpu"],
         )
         page = context.pages[0] if context.pages else context.new_page()
         page.goto(TERMINAL_URL)
         page.wait_for_timeout(3000)
+        # The live chart (canvas, redrawn continuously) is almost certainly the real CPU/GPU
+        # cost here, not reading a text panel -- kill it, we only read the quotes table.
+        page.evaluate(
+            """() => {
+                document.querySelectorAll('canvas').forEach(c => {
+                    c.remove();
+                });
+            }"""
+        )
 
         last: tuple[float, float] | None = None
         count = 0
