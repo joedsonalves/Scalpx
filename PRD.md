@@ -1,178 +1,288 @@
-# PRD — Scalpx (v1, rascunho antes do Conselho)
+# PRD — Scalpx (v2)
 
-> v1: primeiro desenho, baseado em observação direta da conta demo (`web.metatrader.app`) e em
-> pesquisa sobre estratégias de averaging (grid/DCA vs. martingale). Ainda não passou pelo Conselho
-> (CLAUDE-CONCIL) nem foi cruzado com o veredito dele — isso gera a v2, ver
-> `Scalpx-Vault/decisoes/`.
+> v2: incorpora o veredito do Conselho (CLAUDE-CONCIL, adaptado para cripto/finanças/bots de trade —
+> veredito completo em
+> `Scalpx-Vault/sessoes/2026-09-10 - PRD Scalpx - veredito do Conselho.md`) rodado sobre um briefing
+> cru, sem a minha opinião de PRD v1. Divergências e o que ficou como pergunta em aberto (não
+> decidido por mim sozinho) em `Scalpx-Vault/decisoes/ADR 001`. Substitui a v1.
 
 ## 0. O que já sei sobre a conta e a plataforma
 
-- Conta `5055742904 - MetaQuotes-Demo`, modo **Hedge** (permite posições opostas simultâneas no
-  mesmo símbolo), saldo 100 000.00 USD, margem livre 100 000.00, sem posições abertas no momento da
-  observação.
-- `web.metatrader.app` **não tem API pública documentada pela MetaQuotes** — é um terminal web sem
-  endpoint oficial. Duas rotas de execução programática:
-  1. Pacote Python oficial `MetaTrader5` — conecta no **terminal desktop instalado**, não nesse
-     terminal web. Exigiria instalar o MT5 desktop e logar a mesma conta lá, adicionando uma peça
-     de infraestrutura extra.
-  2. Navegador headless próprio (Playwright) automatizando `web.metatrader.app` diretamente — sem
-     depender de terminal desktop nem de bridge paga de terceiro (MetaApi, mtapi.online etc.
-     existem, mas são serviço externo com custo e superfície de confiança extra).
-- Recomendo a rota 2, com ressalva: antes de fechar o desenho, checar a aba Network do terminal
-  por alguns minutos — se ele fala com o servidor via WebSocket JSON legível, dá pra falar direto
-  com esse socket em vez de automação de DOM, mais rápido e resiliente. Ver §10, pergunta 1.
+- Conta `5055742904 - MetaQuotes-Demo`, modo **Hedge**, saldo 100 000.00 USD, margem livre
+  100 000.00, sem posições abertas na observação. Símbolo ativo: AUDCAD, M1.
+- `web.metatrader.app` **não tem API pública documentada pela MetaQuotes**.
+- **O Conselho diverge do meu desenho original de arquitetura (ADR 001 §3) e a razão técnica é
+  forte**: nome do servidor (`MetaQuotes-Demo`) sugere servidor MT5 padrão — as mesmas credenciais
+  provavelmente conectam direto num terminal MT5 desktop, o que tornaria o pacote Python oficial
+  `MetaTrader5` viável e eliminaria o problema de "não há API". **Isso ainda não foi verificado** —
+  é o primeiro item da Fase 0 (§11).
+- Dois furos estruturais achados pelo Conselho que o v1 não tinha pego, ver §2 e §3.
 
 ## 1. Problema e objetivo
 
 Não existe hoje um motor de scalping instrumentado que teste, com número na mão, se uma estratégia
-de grid/DCA de lote fixo — entradas pequenas e frequentes que melhoram o preço médio de uma cesta —
-bate a baseline de não operar (ou de buy-and-hold), líquido de spread e swap, num instrumento e
-janela de tempo dados.
+de grid/DCA de lote fixo tem edge real líquido de spread e swap, ou se só parece lucrativa por
+acumular ganhos pequenos até uma perda rara e grande apagar tudo.
 
-**Objetivo v1.** Motor de grid/DCA operando 24/7 sobre banca fictícia, instrumentado o suficiente
-para responder: a estratégia tem edge real líquido de custo, ou só parece lucrativa por acumular
-ganhos pequenos até uma perda rara e grande apagar tudo (risco central de qualquer grid — ver §9)?
+**A pergunta mais importante do projeto, convergente entre as cinco personas do Conselho, não
+estava no v1**: money management (grid, preço médio, cesta) é gestão de risco, não previsão. Sem um
+critério de entrada com edge direcional validado, "caçar alvos 24h" é entrada essencialmente
+aleatória — ruído com custo de transação positivo tem valor esperado negativo conhecido antes do
+primeiro teste. O usuário nomeou certo, nas próprias palavras: "gambling". A pergunta certa não é
+"como tornar o gambling mais eficiente", é **"o que precisaria ser verdade sobre o sinal de entrada
+para isso deixar de ser gambling"**. O filtro de regime (§3) é a primeira tentativa honesta de
+resposta, e o modo paper de 500 cestas (§11) é o que mede se ele muda alguma coisa de verdade.
 
-**Não-objetivo v1.** Lucro. Capital real. Múltiplos símbolos simultâneos. Otimização automática de
-parâmetros.
+**Objetivo v2.** Motor de grid/DCA de lote fixo, com risk engine virtual próprio (§3), operando
+sobre banca fictícia, instrumentado o suficiente para responder às duas perguntas acima com rigor
+estatístico, não com impressão.
 
-## 2. Leitura de banca fictícia
+**Não-objetivo v2.** Lucro. Capital real. Múltiplos símbolos ou múltiplas contas simultâneos
+(fica pra depois de validar a hipótese numa conta só — ver ADR 001, nota do Expansionista sobre
+"Versão B"). Otimização automática de parâmetros.
 
-A conta demo tem 100 000 USD reais (fictícios da corretora). Para esta fase, mapeamos isso para uma
-banca de teste de 10 USD:
+## 2. Leitura de banca fictícia — pergunta em aberto, não decidida
+
+Formulação original:
 
 ```
 virtual = 10 + (real - 100000)
 ```
 
-Baseline: **100 000 real = 10 USD virtuais** (delta zero). Exemplo: **100 130 real = 140 USD
-virtuais** (delta +130 sobre a base de 10).
+**O Conselho achou que o pedido literal de banca de 10 USD pode ser matematicamente inviável para
+uma cesta multi-perna** — estimativa (não confirmada): 0.01 lote AUDCAD ≈ 650 USD de nocional,
+margem por perna a 1:100 ≈ 6,50 USD, o que já consome ~65% de uma banca de 10 USD numa única
+perna. "Entradas muito baixas e frequentes melhorando o preço médio" pode não caber em 10 USD com
+lote padrão. Três saídas, nenhuma escolhida por mim — ver ADR 001 §2 para a tabela completa e a
+recomendação do Conselho (banca de 300-500 USD virtuais, medindo retorno % e drawdown % em vez de
+valor absoluto). **Decisão pendente do usuário**, depois de ler a especificação real de AUDCAD no
+terminal (Fase 0, §11).
 
-Todo log grava saldo real da conta E saldo virtual equivalente. Regra dura: essa conversão só
-existe nesta fase de teste — quando (e só quando) o usuário autorizar fundos reais, a leitura de
-banca muda por completo (outro PRD, ver §8).
+Independente do valor final, a conversão só existe nesta fase de teste — some por completo quando
+o usuário autorizar fundos reais (outro PRD).
 
-## 3. Estratégia — grid/DCA de lote fixo
+## 3. Estratégia — grid/DCA de lote fixo, com risk engine virtual (Gate 0)
 
-Decisão de sizing (pesquisada e validada com o usuário): **lote fixo, nunca multiplicador/dobra por
-perda.** Martingale clássico (dobrar o tamanho a cada entrada) tem risco de ruína exponencial — uma
-sequência de mercado desfavorável zera a banca mesmo sendo só demo, e o comportamento aprendido não
-transfere pra fundos reais sem redesenho completo. Grid/DCA com lote fixo dá o mesmo efeito prático
-que o usuário quer (entradas pequenas e frequentes melhorando o preço médio) com drawdown **linear
-e calculável antes de rodar**, não exponencial.
+Sizing confirmado com o usuário e reforçado pelo Conselho (cinco personas convergentes, rejeição
+categórica de martingale — não é preferência, é estrutura: sobreviver a N perdas exige
+`lote₀ × (2^N − 1)`, e N=7 é rotina, não cauda, em AUDCAD M1 num dia de tendência).
 
-Mecânica:
+**Gate 0, bloqueante, antes de qualquer lógica de entrada — achado do Conselho que o v1 não tinha:**
+`virtual = 10 + (real - 100000)` é só rótulo de exibição. A corretora calcula margem, margin call e
+stop out sobre os 100 000 USD **reais** da conta demo, não sobre a banca virtual. Sem correção, o
+motor roda em margem praticamente infinita e nunca leva um stop out forçado — o único cenário que
+precisamos validar (sequência adversa que quebra a cesta) não consegue acontecer nesse teste. Por
+isso, antes de qualquer motor de entrada: um **risk engine virtual** que replica a mecânica da
+corretora sobre a banca virtual — calcula margem exigida por perna pela especificação real do
+símbolo, mantém margem livre e nível de margem virtuais, bloqueia entrada nova se não couber, e
+dispara stop out virtual (fecha a cesta à força) no threshold da corretora (tipicamente 50%,
+confirmar na especificação da conta). Ver `Scalpx-Vault/armadilhas/`.
 
-1. **Grid de entrada**: ao abrir uma sessão num símbolo, o bot define um espaçamento entre níveis
-   (em pips ou % do preço, calibrado por volatilidade do instrumento — ver §10, pergunta 2) e um
-   **número máximo de níveis simultâneos** (trava dura, configurável, não escala com perdas).
-2. **Preço médio da cesta**: cada novo nível entra no mesmo lote fixo; o preço médio ponderado da
-   cesta é recalculado a cada entrada. A meta de saída (take-profit) é sobre esse preço médio, não
-   sobre cada posição isolada — fecha a cesta inteira quando o preço médio + margem de lucro
-   configurável é atingido.
-3. **Stop de grid**: drawdown máximo em USD virtual que, se atingido, força o fechamento de toda a
-   cesta aberta naquele símbolo/direção — hard stop, nunca desligado, não é uma sugestão de
-   configuração opcional.
-4. **Hedge mode**: como a conta permite posições opostas simultâneas no mesmo símbolo, o "preço
-   médio" e os limites de grid são calculados **por símbolo e direção**, não por conta inteira — ver
-   §10, pergunta 3.
-5. Sem martingale, sem multiplicador de lote, sem aumento de posição por convicção — cada entrada
-   tem o mesmo tamanho, sempre.
+Mecânica de grid, com os números concretos que o Conselho colocou (ponto de partida, calibrar
+depois que a Fase 0 resolver o tamanho real da banca — §2):
+
+1. **Lote fixo**, sempre — sem escalonamento de nenhum tipo.
+2. **Distância mínima entre pernas**: 10-12 pips contra a posição. Menos que isso, o spread come a
+   vantagem antes de qualquer coisa.
+3. **Teto duro de pernas por cesta** (ponto de partida: 6) — ao atingir, o motor **para de
+   adicionar**. Não existe "só mais uma".
+4. **Basket stop-loss**: cesta fecha à força ao atingir um drawdown percentual da banca virtual
+   (ponto de partida: -8%) definido **antes de rodar e nunca ajustado depois de ver o resultado** —
+   ajustar esse número após uma perda é o viés que destrói contas de grid.
+5. **Stop por tempo**: cesta aberta além de um teto de horas (ponto de partida: 12h) fecha,
+   resultado qual for — swap corrói posição parada.
+6. **Take-profit da cesta**: calculado **líquido de `spread × número de pernas`** — se a cesta já
+   pagou 10 pips de spread só para existir, o TP precisa superar isso com folga.
+7. **Hedge mode nunca usado para neutralizar perda.** Abrir posição oposta em vez de fechar a
+   perdedora não reduz risco — dobra margem e paga spread/swap nos dois lados. Parece controle de
+   risco na tela, é alavancagem escondida no book. Ver `Scalpx-Vault/regras/`.
+8. **Filtro de regime** — não abrir cesta nova quando um indicador de tendência (ADX > 25, ou ATR
+   acima do percentil 80 das últimas N barras) sinalizar movimento direcional forte. Descrito pelo
+   Conselho como "a única coisa que pode dar edge de verdade" nesse desenho — sem ele, o motor é só
+   gestão de risco aplicada a ruído (§1). Validar se muda resultado é o objetivo do modo paper
+   (§11).
+9. **Hedge mode**: como a conta permite posições opostas simultâneas no mesmo símbolo, o preço
+   médio e os limites de grid são calculados **por símbolo e direção**, não por conta inteira.
 
 ## 4. Arquitetura técnica
 
-- **Execução**: processo Playwright headless próprio (não a sessão interativa do Claude Code),
-  automatizando `web.metatrader.app` — mesmo padrão que o projeto-irmão MemeAlpha adotou para os
-  sites que rastreia (navegador headless dedicado em vez de sessão de chat).
-- **Scheduler 24/7**: processo isolado do motor de decisão/pesquisa — um crash ou timeout de
-  qualquer componente de análise não pode derrubar o motor de execução/fechamento de posições
-  (mesmo princípio de isolamento de processos do MemeAlpha).
-- **Sessão do terminal**: login manual na primeira vez, `storage_state` persistido, alerta ativo
-  quando a sessão expirar (mesmo princípio usado no MemeAlpha para o fomo.family).
+**Mudança de default em relação ao v1** (ADR 001 §3) — as cinco personas do Conselho convergem que
+navegador headless contra `web.metatrader.app` é a pior rota para este caso específico: latência de
+centenas de ms a segundos por ação de DOM é fisicamente incompatível com "alta frequência"; sem
+changelog/SLA um deploy da corretora quebra o app no meio de uma cesta aberta; automação de UI não
+documentada normalmente viola ToS — em demo, risco de banimento; em conta real, risco de perda de
+fundos sem recurso.
+
+**Novo default, pendente de verificação de 30 minutos (Fase 0, §11):** `MetaQuotes-Demo` tem nome
+de servidor MT5 padrão — testar se as mesmas credenciais conectam direto num terminal MT5 desktop.
+Se sim: VPS Windows (~15 USD/mês) + terminal MT5 + pacote Python oficial `MetaTrader5`. Latência
+local, API documentada, zero risco de scraping. Se não conectar: bridge de terceiro (MetaApi,
+mtapi.online) antes de scraper próprio — mais caro por mês, mais barato que manter um scraper contra
+site que muda sem aviso. Navegador headless fica como última opção, não default.
+
+**Regra de engenharia, independente da rota escolhida**: isolar a camada de execução atrás de uma
+interface (`open_position`, `close_position`, `get_positions`, `get_tick`). O motor de sizing, o
+risk engine e o logger não conhecem a implementação por baixo — trocar de rota depois é troca de
+adaptador, não reescrita.
+
+- **Scheduler 24/7**: processo isolado do motor de decisão/pesquisa — crash ou timeout de qualquer
+  componente de análise não pode derrubar o motor de execução/fechamento de posições.
+- **Sessão do terminal / conta**: login manual na primeira vez, credenciais/estado persistidos,
+  alerta ativo quando a sessão expirar.
+- **Reconciliação de estado obrigatória ao subir**: o motor lê as posições reais da corretora ao
+  iniciar, nunca confia no que está em memória — achado do Conselho sobre teste de caos (§7).
 - **Kill switch**: sempre acessível, fecha tudo e pausa novas entradas imediatamente.
 
 ## 5. Dados e logs
 
 ```sql
-grid_sessions(id, symbol, direction, opened_at, closed_at, config_version_id,
-              status[open|closed_tp|closed_stop|closed_manual])
+grid_sessions(id, symbol, direction, opened_at, closed_at, config_version_id, regime_at_open,
+              status[open|closed_tp|closed_basket_sl|closed_time_stop|closed_virtual_stopout|
+                     closed_manual|closed_kill_switch])
 
-grid_levels(id, session_id, ts, lot_size, fill_price, spread_at_fill)
+grid_levels(id, session_id, ts, leg_index, lot_size, requested_price, fill_price, slippage,
+            bid_at_fill, ask_at_fill, spread_at_fill, signal_to_execution_latency_ms)
 
-session_snapshots(id, session_id, ts, weighted_avg_price, levels_open,
-                   floating_pnl_virtual, floating_pnl_real)
+session_snapshots(id, session_id, ts, weighted_avg_price, levels_open, floating_pnl_virtual,
+                   floating_pnl_real, virtual_margin_used, virtual_margin_level)
+-- gravado continuamente (mark-to-market), não só no fechamento — grid só registra lucro quando a
+-- cesta bate meta, então o log de fechados sempre parece bom mesmo indo pra ruína (achado central
+-- do Conselho sobre a pergunta 4 original)
 
-closures(id, session_id, ts, close_reason[take_profit|stop_drawdown|manual|kill_switch],
-         realized_pnl_virtual, realized_pnl_real, levels_used)
+closures(id, session_id, ts, close_reason, realized_pnl_gross_virtual, realized_pnl_net_virtual,
+         realized_pnl_gross_real, realized_pnl_net_real, mae_virtual, mfe_virtual,
+         total_spread_paid, total_swap_paid, levels_used, duration_seconds)
 
-config_versions(id, name, grid_spacing, max_levels, lot_size, take_profit_pct,
-                stop_drawdown_usd, active_from, active_to, notes)
+config_versions(id, name, grid_spacing_pips, max_levels, lot_size, basket_sl_pct,
+                time_stop_hours, take_profit_pct, regime_filter_adx_threshold, active_from,
+                active_to, notes)
 
 baselines(id, session_id, buyhold_same_symbol_pnl, no_trade_pnl, window)
 ```
 
-Todo registro carrega `config_version_id`, para reaplicar parâmetros retroativamente sobre o dado
-bruto — sem isso não dá pra responder com rigor "qual configuração funcionou melhor".
+Todo registro carrega `config_version_id`. Três testes que só esse schema permite, e são o coração
+da validação (achado do Conselho):
+
+1. `spread_total_pago / P&L_bruto` por cesta — se alto, o "aprimoramento de preço médio" é custo de
+   transação disfarçado de estratégia. Calcular o piso antes de rodar:
+   `spread_médio × pernas_por_cesta × cestas_por_dia` é o que a estratégia precisa superar só para
+   empatar.
+2. P&L líquido marcado a mercado em **instantes escolhidos aleatoriamente**, não só quando as
+   cestas estão fechadas — "estou lucrando" medido só sem posição aberta é tautológico.
+3. Distribuição de MAE por cesta — cestas que fecharam no lucro mas passaram por drawdown flutuante
+   profundo (ex. -80%) antes de reverter são o sinal mais claro de fragilidade: reverteram desta
+   vez.
 
 ## 6. Painel de honestidade estatística
 
-Mesmo padrão do MemeAlpha: nunca alegar taxa de acerto sem N mínimo (mostrar
-`N=X sessões · SEM VALIDADE ESTATÍSTICA (mín. 100)` até bater o gate do §7); Kill Switch sempre
-visível; toggle de banca fictícia permanente e impossível de ignorar; split contra as duas
-baselines (buy-and-hold do mesmo símbolo, não operar).
+Nunca alegar taxa de acerto sem N mínimo (mostrar `N=X cestas · SEM VALIDADE ESTATÍSTICA (mín.
+300)` até bater o gate do §7, número revisado pra cima — ver §7); sempre P&L bruto **e** líquido
+lado a lado, nunca só um; Kill Switch sempre visível; toggle de banca fictícia permanente e
+impossível de ignorar; split contra as duas baselines (buy-and-hold do mesmo símbolo, não operar).
 
 ## 7. Gate de validação antes de capital real
 
-Definido agora, antes de rodar, para não virar racionalização depois de ver o resultado:
+Números revisados pelo Conselho a partir do v1 — mais rigorosos, não mais frouxos:
 
-- Mínimo de 100 sessões de grid fechadas, cobrindo ≥2 regimes de mercado/volatilidade distintos.
-- Bate as duas baselines (buy-and-hold, não operar) líquido de spread e swap.
-- Drawdown máximo simulado dentro do limite definido em `config_version` vencedora, sem nenhuma
-  violação do stop de grid não tratada.
-- Confirmação humana obrigatória por sessão nas primeiras semanas de capital real.
-- Nenhuma credencial de execução real em processo com permissão ampla (mesmo princípio do
-  MemeAlpha: nenhuma chave privada/credencial de fundos reais em host que rode automação com
-  skip-permissions).
+- **Gate 0, bloqueante**: risk engine virtual (§3) implementado, testado, disparando stop out
+  virtual de verdade. Sem isso a contagem abaixo nem começa.
+- **300-500 cestas fechadas** (não ordens individuais — a unidade estatística é o ciclo de médio).
+- **Mínimo de 3 regimes distintos, avaliados separadamente, nunca em média agregada**: lateral de
+  baixa volatilidade; tendência direcional sustentada de múltiplas horas; pelo menos um evento de
+  notícia relevante para o par (ex. decisão RBA/BoC, CPI).
+- **Mínimo de 2 pares**, não só AUDCAD — separa "a estratégia funciona" de "esse par ficou lateral
+  nesse mês".
+- **Drawdown máximo definido antes e nunca revisado**: se a equity virtual cair do teto definido em
+  `config_version` (ponto de partida: 30% do pico), o motor para e reavalia — "deixa rodar mais um
+  pouco" é o mecanismo pelo qual contas de grid morrem.
+- **Critério de falsificação explícito, escrito antes de rodar**: uma única cesta que atinja o
+  basket stop-loss em condições que o filtro de regime deveria ter evitado é refutação do desenho,
+  não outlier a ignorar.
+- **Baseline obrigatório**: buy-and-hold do par no mesmo período, mesmo nocional.
+- **Revisão humana manual de 100% das cestas que fecharam no vermelho**, uma por uma.
+- **Teste de caos**: queda de conexão com cesta aberta, restart do processo com posições no
+  mercado, spread alargando 5×. O motor reconcilia estado com a corretora ao subir, nunca assume
+  que a memória é verdade.
+- **Armadilha de transferência de regime**: demo tem spread artificialmente estável, sem requote,
+  liquidez simulada "infinita" — grid é extremamente sensível a exatamente essas três coisas. O
+  primeiro passo com fundos reais não é escalar, é o menor lote possível **em paralelo com a
+  demo**, comparando as duas curvas de equity lado a lado. Se divergirem, o edge medido em demo era
+  artefato de execução, não edge real.
+- Nenhuma credencial de execução real em processo com permissão ampla.
+- Transição para real é **decisão humana explícita, nunca automática**, mesmo com todos os
+  critérios batidos.
 - Faltando qualquer um desses pontos, o motor continua restrito a banca fictícia — modo real é
   *outro PRD*.
 
-## 8. Fora de escopo (v1)
+## 8. Fora de escopo (v2)
 
 - Execução com fundos reais ou conexão de conta com saldo real.
-- Múltiplos símbolos operando em paralelo.
+- Múltiplos símbolos ou múltiplas contas/corretoras em paralelo (fica pra depois de validar a
+  hipótese numa conta só — não inflar o MVP com infraestrutura de N contas antes de saber se há
+  edge).
 - Otimização automática de espaçamento/tamanho de grid (ML/bayesiana) — sem dado suficiente,
   overfita ruído.
 - Estratégias de sizing que escalam com perda (martingale, anti-martingale agressivo).
 
 ## 9. Riscos
 
-- **Risco central do grid**: parece lucrativo por muito tempo acumulando ganhos pequenos e
-  frequentes, até uma tendência forte gerar uma perda rara e grande que apaga meses de ganho
-  simulado. Mitigação: stop de drawdown duro (§3.3), nunca "fé em reversão".
-- **Simulação otimista** se spread/latência de fill não forem modelados com rigor no log (§5).
-- **Fonte única e frágil**: mudança de DOM no terminal web pode derrubar a automação sem erro
-  fatal, só devolvendo estado velho — precisa de alerta ativo, não só log passivo.
+- **Risco central, sem critério de entrada validado (§1)**: o desenho é gestão de risco aplicada a
+  ruído — valor esperado negativo conhecido antes do primeiro teste, "alta frequência" só acelera a
+  chegada lá. Mitigação parcial: filtro de regime (§3.8), medido no modo paper (§11) — se não gerar
+  diferença mensurável após 500 cestas, não há edge, e o projeto vira exercício de engenharia, não
+  caminho para capital real.
+- **Risco central do grid em si**: parece lucrativo por muito tempo acumulando ganhos pequenos e
+  frequentes, até uma tendência forte gerar uma perda rara e grande. Mitigação: stop de drawdown
+  duro (§3.4), nunca "fé em reversão".
+- **Margem fantasma** se o Gate 0 (§3) não for implementado antes de qualquer teste — invalida
+  qualquer número coletado depois.
+- **Transferência de regime demo→real** (§7) — o que "funciona" com spread/liquidez de demo pode
+  ter dinâmica de custo totalmente diferente com capital real, mesmo pequeno.
+- **Hedge mode como custo disfarçado de neutralidade** (§3.7) — paga spread e swap dos dois lados
+  sem reduzir risco.
+- **Incentivo desalinhado**: alta frequência com valores baixos lucra garantidamente para a
+  corretora via spread, independente do resultado do usuário — calcular
+  `spread_médio × entradas_por_cesta × cestas_por_dia` antes de escrever a primeira linha de lógica
+  (ver §5).
+- **Fonte única e frágil** se a rota de execução final for scraping — mudança de DOM pode derrubar
+  a automação sem erro fatal, só devolvendo estado velho.
 - **Overfitting de configuração** ao escolher `config_version` vencedora sobre janela curta de
-  mercado — mitigado pela exigência de ≥2 regimes no gate do §7.
+  mercado — mitigado pela exigência de ≥3 regimes no gate do §7.
 
 ## 10. Perguntas em aberto
 
-1. `web.metatrader.app` fala com o servidor via WebSocket JSON legível, ou só DOM? Muda o desenho
-   de execução pela metade ou pelo dobro de complexidade — checar DevTools/Network antes de
-   escrever o motor de verdade.
-2. Espaçamento de grid ideal por instrumento/volatilidade — fixo por instrumento ou dinâmico por
+**Bloqueantes, resolvíveis por verificação (Fase 0, esta semana):**
+
+1. `MetaQuotes-Demo` aceita conexão via MT5 desktop com as mesmas credenciais? Resolve toda a
+   pergunta de arquitetura do §4. Custo: ~30 minutos.
+2. Especificação exata de AUDCAD (lote mínimo, tick value, margem por lote) e alavancagem da conta.
+   Resolve se a banca de teste do §2 é 10, 300-500, ou conta cent — e portanto se o pedido original
+   é executável como formulado. Custo: ~10 minutos.
+
+**Não bloqueantes, mas decisão do usuário, não minha (ver ADR 001):**
+
+3. Banca de teste final — 10 USD literal (1 posição só, sem cesta), 300-500 USD (recomendação do
+   Conselho, mede % em vez de valor absoluto), ou conta cent, depois de ler a pergunta 2 acima.
+
+**Não resolvível por verificação rápida — é o próprio objetivo do projeto:**
+
+4. Existe edge no sinal de entrada, ou "caçar alvos" é ruído com custo de transação positivo? Só as
+   500 cestas em modo paper, segmentadas por regime (§11), respondem isso.
+
+**Secundárias, técnicas:**
+
+5. Espaçamento de grid ideal por instrumento/volatilidade — fixo por instrumento ou dinâmico por
    ATR/volatilidade recente?
-3. Em modo hedge, o preço médio e os limites de grid são por símbolo+direção — isso já está
-   assumido em §3.4, mas precisa validação empírica de que faz sentido operacionalmente na conta
-   real.
-4. Frequência real de fill viável: quantas entradas por hora o terminal aguenta sem rate-limit ou
-   sem o spread comer a vantagem de "alta frequência"?
+6. Frequência real de fill viável: quantas entradas por hora o terminal/corretora aguenta sem
+   rate-limit ou sem o spread comer a vantagem de "alta frequência"?
 
 ## 11. Roadmap
 
 | Fase | Entrega | Gate de saída |
 |---|---|---|
-| **0** | Checar WebSocket vs. DOM (pergunta 1), medir spread/frequência viável (pergunta 4) | Decisão de arquitetura de execução travada |
-| **1** | Motor de grid single-symbol, sem UI, log completo (§5), banca fictícia | 40+ sessões fechadas, pipeline estável 7 dias |
-| **2** | Painel de honestidade (§6), split A/B de config, kill switch, stop de drawdown validado | 100 sessões, cobrindo ≥2 regimes de mercado |
-| **3** | PRD separado de capital real | Todos os critérios do §7 |
+| **0 — esta semana** | Login MT5 desktop com as credenciais atuais (pergunta 1); ler especificação completa de AUDCAD e alavancagem da conta (pergunta 2) | Arquitetura de execução e tamanho de banca travados |
+| **1** | Logger completo (§5) + risk engine virtual (Gate 0, §3) — **antes** de qualquer lógica de entrada | Stop out virtual disparando de verdade em teste controlado |
+| **2 — modo paper, 2 semanas** | Motor que não abre ordem nenhuma, só registra o que teria feito, com spread/slippage estimados dos ticks reais; camada de execução isolada atrás de interface (§4) | Razão `custo/P&L bruto` (§5) medida sem arriscar nada; primeira leitura de se o filtro de regime muda alguma coisa |
+| **3 — execução real na demo** | Teto apertado (máx. 5 pernas), filtro de regime ativo, basket SL duro, painel de honestidade (§6) | 100+ cestas fechadas, pipeline estável 7 dias |
+| **4** | Acumular até bater o gate completo do §7 | 300-500 cestas, ≥3 regimes, ≥2 pares, baseline batido |
+| **5** | PRD separado de capital real | Todos os critérios do §7, incluindo comparação de curva de equity real vs. demo em paralelo |

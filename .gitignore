@@ -19,3 +19,6 @@ playwright-storage/
 # OS
 .DS_Store
 Thumbs.db
+
+# Claude Code harness-local state
+.claude/
