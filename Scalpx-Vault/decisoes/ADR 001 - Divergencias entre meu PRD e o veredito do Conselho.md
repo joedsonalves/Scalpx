@@ -111,6 +111,16 @@ ser gambling". O filtro de regime (§4 acima) é a primeira tentativa honesta de
 registrado como a pergunta mais importante do `PRD.md` §10, não resolvida por verificação rápida,
 só pelo modo paper de 500 cestas segmentadas por regime.
 
+## Atualização — MetaApi pausado, custo real é menor que a estimativa do Conselho
+
+Cheguei a abrir o formulário de "Add MetaTrader account" na MetaApi: custo mostrado na config
+básica (Forex API, MT5, região London, confiabilidade High) foi **USD $0.0126/hora** (~9 USD/mês se
+rodar contínuo) — bem abaixo da estimativa do Conselho (30-70 USD/mês), e a doc deles diz que a
+primeira conta tem uso de API gratuito (não confirmado se esse valor mostrado já é coberto por
+isso). Pausei antes de confirmar (login MT5 dentro do formulário deles ainda não foi feito) — decisão
+do usuário foi guardar essa rota e seguir para o modo paper via ADR 002 (headless só leitura),
+que não depende de nenhuma execução resolvida.
+
 ## O que eu não decidi sozinho
 
 Os itens 2 e 3 (tamanho real da banca virtual, e a troca de arquitetura de headless para MT5

@@ -293,8 +293,8 @@ Números revisados pelo Conselho a partir do v1 — mais rigorosos, não mais fr
 | Fase | Entrega | Gate de saída |
 |---|---|---|
 | **0 — esta semana** | Login MT5 desktop com as credenciais atuais (pergunta 1, **parcialmente feito**: login interativo ok, bridge Python ainda bloqueado); ler especificação completa de AUDCAD e alavancagem da conta (pergunta 2, ainda não feito) | Arquitetura de execução e tamanho de banca travados |
-| **1** | Logger completo (§5) + risk engine virtual (Gate 0, §3) — **antes** de qualquer lógica de entrada | Stop out virtual disparando de verdade em teste controlado |
-| **2 — modo paper, 2 semanas** | Motor que não abre ordem nenhuma, só registra o que teria feito, com spread/slippage estimados dos ticks reais; camada de execução isolada atrás de interface (§4) | Razão `custo/P&L bruto` (§5) medida sem arriscar nada; primeira leitura de se o filtro de regime muda alguma coisa |
+| **1** | Logger completo (§5) — **feito** (`scalpx/storage.py`, schema SQLite). Risk engine virtual (Gate 0, §3) — **ainda não implementado**, motor de grid em papel roda sem stop-out virtual de verdade por enquanto | Stop out virtual disparando de verdade em teste controlado |
+| **2 — modo paper, 2 semanas** | **Bootstrapado**: `scalpx/price_feed.py` (headless próprio, leitura de preço real, ver ADR 002) + `scalpx/grid_engine.py` (grid/DCA em papel, PRD §3) validados de ponta a ponta com tick real do AUDCAD. Falta rodar por tempo suficiente pra juntar amostra | Razão `custo/P&L bruto` (§5) medida sem arriscar nada; primeira leitura de se o filtro de regime muda alguma coisa |
 | **3 — execução real na demo** | Teto apertado (máx. 5 pernas), filtro de regime ativo, basket SL duro, painel de honestidade (§6) | 100+ cestas fechadas, pipeline estável 7 dias |
 | **4** | Acumular até bater o gate completo do §7 | 300-500 cestas, ≥3 regimes, ≥2 pares, baseline batido |
 | **5** | PRD separado de capital real | Todos os critérios do §7, incluindo comparação de curva de equity real vs. demo em paralelo |
