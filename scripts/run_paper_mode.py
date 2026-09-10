@@ -129,7 +129,7 @@ def main() -> None:
     engine.on_closed = on_closed
 
     print(f"Gravando em {DB_PATH}. Ctrl+C para parar.")
-    stream_ticks(on_tick=engine.on_tick, symbol=config.symbol)
+    stream_ticks(on_tick=engine.on_tick, symbol=config.symbol, poll_interval_seconds=3.0)
 
 
 if __name__ == "__main__":
