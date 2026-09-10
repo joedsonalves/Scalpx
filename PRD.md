@@ -14,8 +14,14 @@
 - **O Conselho diverge do meu desenho original de arquitetura (ADR 001 §3) e a razão técnica é
   forte**: nome do servidor (`MetaQuotes-Demo`) sugere servidor MT5 padrão — as mesmas credenciais
   provavelmente conectam direto num terminal MT5 desktop, o que tornaria o pacote Python oficial
-  `MetaTrader5` viável e eliminaria o problema de "não há API". **Isso ainda não foi verificado** —
-  é o primeiro item da Fase 0 (§11).
+  `MetaTrader5` viável e eliminaria o problema de "não há API". **Parcialmente verificado**: o login
+  interativo no terminal desktop funciona (com alguma confusão de nome de servidor pelo caminho —
+  o autocomplete resolveu por um tempo pra um servidor `HonorProMU-Demo` que rejeitava o login como
+  "Invalid account", mesmo o terminal web mostrando `MetaQuotes-Demo`; qual é o nome real do
+  servidor por trás da conta não ficou 100% esclarecido). **O pacote Python oficial ainda não
+  conecta** (`IPC timeout` persistente, causa não encontrada) — ver
+  `Scalpx-Vault/armadilhas/IPC timeout no pacote MetaTrader5 mesmo com terminal logado.md`. A
+  decisão de arquitetura do §4 segue em aberto.
 - Dois furos estruturais achados pelo Conselho que o v1 não tinha pego, ver §2 e §3.
 
 ## 1. Problema e objetivo
@@ -253,8 +259,14 @@ Números revisados pelo Conselho a partir do v1 — mais rigorosos, não mais fr
 
 **Bloqueantes, resolvíveis por verificação (Fase 0, esta semana):**
 
-1. `MetaQuotes-Demo` aceita conexão via MT5 desktop com as mesmas credenciais? Resolve toda a
-   pergunta de arquitetura do §4. Custo: ~30 minutos.
+1. `MetaQuotes-Demo` aceita conexão via MT5 desktop com as mesmas credenciais? **Parcialmente
+   respondida, ainda bloqueada**: o login interativo funciona (terminal conecta, mostra
+   cotações/conta normalmente), mas o pacote Python oficial `MetaTrader5` falha em anexar via IPC
+   (`Authorization failed` e depois `IPC timeout`, root cause não encontrada — eliminado admin,
+   antivírus/firewall, diálogo modal, toggle de algotrading via API Python externa). Ver
+   `Scalpx-Vault/armadilhas/IPC timeout no pacote MetaTrader5 mesmo com terminal logado.md`.
+   Candidatos pra próxima sessão: pin de versão do pacote, login explícito via `.env`, isolar o
+   AI Assistant nativo do terminal como variável.
 2. Especificação exata de AUDCAD (lote mínimo, tick value, margem por lote) e alavancagem da conta.
    Resolve se a banca de teste do §2 é 10, 300-500, ou conta cent — e portanto se o pedido original
    é executável como formulado. Custo: ~10 minutos.
@@ -280,7 +292,7 @@ Números revisados pelo Conselho a partir do v1 — mais rigorosos, não mais fr
 
 | Fase | Entrega | Gate de saída |
 |---|---|---|
-| **0 — esta semana** | Login MT5 desktop com as credenciais atuais (pergunta 1); ler especificação completa de AUDCAD e alavancagem da conta (pergunta 2) | Arquitetura de execução e tamanho de banca travados |
+| **0 — esta semana** | Login MT5 desktop com as credenciais atuais (pergunta 1, **parcialmente feito**: login interativo ok, bridge Python ainda bloqueado); ler especificação completa de AUDCAD e alavancagem da conta (pergunta 2, ainda não feito) | Arquitetura de execução e tamanho de banca travados |
 | **1** | Logger completo (§5) + risk engine virtual (Gate 0, §3) — **antes** de qualquer lógica de entrada | Stop out virtual disparando de verdade em teste controlado |
 | **2 — modo paper, 2 semanas** | Motor que não abre ordem nenhuma, só registra o que teria feito, com spread/slippage estimados dos ticks reais; camada de execução isolada atrás de interface (§4) | Razão `custo/P&L bruto` (§5) medida sem arriscar nada; primeira leitura de se o filtro de regime muda alguma coisa |
 | **3 — execução real na demo** | Teto apertado (máx. 5 pernas), filtro de regime ativo, basket SL duro, painel de honestidade (§6) | 100+ cestas fechadas, pipeline estável 7 dias |
