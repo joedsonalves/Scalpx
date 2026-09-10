@@ -50,6 +50,22 @@ runtime. Invoke directly via `backend.council.run_full_council(raw_briefing)` â€
 full frontend/backend service for a one-off deliberation. Sessions land in
 `Scalpx-Vault/sessoes/`.
 
+## Code layout
+
+- `scalpx/grid_engine.py` -- paper-mode grid/DCA simulator, PRD.md Section 3. No order is ever
+  sent; consumes a bid/ask tick stream.
+- `scalpx/regime.py` -- ATR-percentile regime filter (Section 3.8), bar aggregation from ticks.
+- `scalpx/storage.py` -- SQLite schema matching PRD.md Section 5.
+- `scalpx/price_feed.py` -- own headless browser reading live price from web.metatrader.app. Read
+  only, never touches order entry. Uses `launch_persistent_context` (not `storage_state`) to keep
+  the login across headed (one-time, manual) and headless runs -- see
+  `Scalpx-Vault/armadilhas/storage_state nao mantem sessao logada nesse terminal.md`. See ADR 002:
+  headless is fine for read-only price polling even though it was rejected for execution.
+- `scripts/mt_login_once.py` -- run this first (headed, one-time) before any headless script.
+- `scripts/run_paper_mode.py` -- wires feed + engine + storage together.
+- Local venv: `.venv` (created with `uv venv --python 3.11`, packages installed via
+  `uv pip install --python .venv ...`, no lockfile yet).
+
 ## Gotchas
 
 - `virtual = 10 + (real - 100000)` is a display label only â€” the broker computes margin/margin
