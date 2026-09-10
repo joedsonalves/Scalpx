@@ -28,14 +28,19 @@ venv em `Scalpx/.venv`), Windows 11. Terminal roda como front-end de um broker c
 `HonorProMU` (nome real por trás do rótulo genérico `MetaQuotes-Demo` do terminal web) — ver ADR
 001 §3 para o contexto completo.
 
+**Também eliminado**: pin do pacote pra `5.0.6162` (versão anterior à `5.0.6180` instalada) — erro
+idêntico. Como a numeração do pacote já acompanha de perto o build do terminal (6180 vs. build
+6184), mismatch de versão não parece ser a causa; voltamos pra `5.0.6180`.
+
 **Não tentado ainda, candidatos pra próxima sessão**:
-- Pinning de uma versão mais antiga do pacote `MetaTrader5` (mismatch de versão entre o pacote
-  (5.0.6180) e um build de terminal muito recente (6184) é uma causa documentada em relatos de
-  terceiros para esse mesmo erro).
 - `mt5.initialize()` com `login`/`password`/`server` explícitos em vez de anexar à sessão já
   logada (via variáveis de ambiente num `.env` local, nunca hardcoded nem colado em chat).
-- Testar em conta limpa sem o AI Assistant/MCP nativo do terminal habilitado (não deveria
-  interferir, mas não foi isolado como variável).
+- Testar em conta limpa sem o AI Assistant/MCP nativo do terminal habilitado (o Journal mostra
+  `MCP started on 127.0.0.1:22346` rodando por padrão nesse build — não confirmado se compete pela
+  mesma porta/pipe local que o bridge Python usa, mas não foi isolado como variável ainda).
+- Testar com uma conta demo nova, criada direto pelo próprio MT5 desktop (em vez de uma conta
+  aberta originalmente pelo `web.metatrader.app`), pra isolar se o problema é específico dessa
+  conta/broker ou do ambiente local.
 
 **Efeito no roadmap**: `PRD.md` §4 mantém o MT5 desktop como hipótese preferida (razão técnica do
 Conselho continua válida), mas a Fase 0 não fechou essa pergunta — decisão de arquitetura segue em
