@@ -40,3 +40,20 @@ Nenhuma ordem real é enviada em nenhum momento. Se a sessão expirar, o process
 claro em vez de ficar rodando sem coletar nada — roda `scripts/mt_login_once.py` de novo nesse
 caso.
 
+
+## Estrutura
+
+```
+scalpx/grid_engine.py    o motor de grid/DCA do modo paper (PRD §3)
+scalpx/regime.py         o filtro de regime: bloqueia cesta nova quando a volatilidade avisa
+scalpx/price_feed.py     meu próprio navegador headless lendo o web.metatrader.app (PRD §4)
+scalpx/storage.py        SQLite, no esquema do PRD §5
+scripts/run_paper_mode.py        liga o feed ao motor e ao banco, e roda
+scripts/mt_login_once.py         o login manual único, sessão salva em data/
+scripts/check_mt5_connection.py  Fase 0: o pacote oficial MetaTrader5 conecta?
+scripts/test_grid_engine_synthetic.py  o motor contra ticks sintéticos, sem rede
+scripts/test_price_feed.py       uns ticks ao vivo antes de confiar no feed
+```
+
+O porquê de cada escolha está no [`Scalpx-Vault/`](Scalpx-Vault/): decisões, regras, armadilhas,
+medições e sessões.
