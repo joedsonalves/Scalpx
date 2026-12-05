@@ -8,7 +8,7 @@
 
 ## 0. O que já sei sobre a conta e a plataforma
 
-- Conta `5055742904 - MetaQuotes-Demo`, modo **Hedge**, saldo 100 000.00 USD, margem livre
+- Conta demo `MetaQuotes-Demo`, modo **Hedge**, saldo 100 000.00 USD, margem livre
   100 000.00, sem posições abertas na observação. Símbolo ativo: AUDCAD, M1.
 - `web.metatrader.app` **não tem API pública documentada pela MetaQuotes**.
 - **O Conselho diverge do meu desenho original de arquitetura (ADR 001 §3) e a razão técnica é

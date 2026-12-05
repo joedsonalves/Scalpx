@@ -11,7 +11,7 @@ Python oficial conecta no terminal desktop já logado na conta observada no `web
 
 Sequência observada:
 1. Primeiras tentativas: `(-6, 'Terminal: Authorization failed')` — Journal do terminal mostrava
-   `'5055742904': authorization on HonorProMU-Demo failed (Invalid account)`, mesmo com o terminal
+   `'<conta demo>': authorization on HonorProMU-Demo failed (Invalid account)`, mesmo com o terminal
    web mostrando servidor `MetaQuotes-Demo` pro mesmo login. Hipótese: o autocomplete do servidor
    no login desktop resolveu pro broker/servidor errado (login MT5 não é único globalmente, só por
    servidor).
