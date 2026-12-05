@@ -1,4 +1,26 @@
+<div align="center">
+
 # Scalpx
+
+**Grid/DCA de lote fixo tem edge de verdade, ou só parece lucrativo até a perda grande chegar?**
+
+<br>
+
+[![Python](https://img.shields.io/badge/python-3.11%2B-3776AB?style=flat-square&logo=python&logoColor=white)](pyproject.toml)
+[![Playwright](https://img.shields.io/badge/feed-Playwright-2EAD33?style=flat-square&logo=playwright&logoColor=white)](scalpx/price_feed.py)
+[![uv](https://img.shields.io/badge/env-uv-DE5FE9?style=flat-square)](start.bat)
+[![SQLite](https://img.shields.io/badge/storage-SQLite-003B57?style=flat-square&logo=sqlite&logoColor=white)](scalpx/storage.py)
+[![Platform](https://img.shields.io/badge/platform-MetaTrader%20Web-1a73e8?style=flat-square)](#rodando-o-modo-paper)
+
+[![Mode](https://img.shields.io/badge/modo-paper%20%C2%B7%20conta%20demo-f59e0b?style=flat-square)](#rodando-o-modo-paper)
+[![Sizing](https://img.shields.io/badge/lote-fixo%20%C2%B7%20sem%20martingale-ef4444?style=flat-square)](PRD.md)
+[![Regime](https://img.shields.io/badge/filtro-de%20regime-ec4899?style=flat-square)](scalpx/regime.py)
+[![Vault](https://img.shields.io/badge/vault-16%20notas-7c3aed?style=flat-square&logo=obsidian&logoColor=white)](Scalpx-Vault/)
+[![Status](https://img.shields.io/badge/status-fase%200%20%C2%B7%20coletando%20amostra-6b7280?style=flat-square)](PRD.md)
+
+</div>
+
+---
 
 Bot de scalping por grid/DCA de lote fixo no MetaTrader Web: caça entradas pequenas e frequentes,
 melhora o preço médio de uma cesta de posições, e fecha por meta de saída sobre esse preço médio —
@@ -18,4 +40,3 @@ Nenhuma ordem real é enviada em nenhum momento. Se a sessão expirar, o process
 claro em vez de ficar rodando sem coletar nada — roda `scripts/mt_login_once.py` de novo nesse
 caso.
 
-Repositório privado.
